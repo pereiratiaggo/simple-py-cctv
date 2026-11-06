@@ -7,6 +7,8 @@ import math
 import threading
 from dotenv import load_dotenv
 
+load_dotenv()
+
 # ==============================
 # RESOLUÇÃO (SEM TKINTER)
 # ==============================
@@ -23,7 +25,6 @@ SCREEN_WIDTH, SCREEN_HEIGHT = get_screen_resolution()
 # CARREGAR CAMERAS
 # ==============================
 
-load_dotenv()
 
 CAMERAS = [
     value for key, value in sorted(os.environ.items())
@@ -38,6 +39,8 @@ CAM_COUNT = len(CAMERAS)
 
 WINDOW_NAME = "Central CFTV"
 RESTART_TIME = 5 * 60
+DISPLAY_FPS = int(os.getenv("DISPLAY_FPS", 15))
+FRAME_DELAY_MS = max(1, 1000 // DISPLAY_FPS)
 
 # ==============================
 # GRID AUTOMÁTICO
@@ -65,6 +68,7 @@ class CameraStream:
         self.url = url
         self.index = index
         self.frame = self.black_frame()
+        self.frame_id = 0
         self.running = True
         self.lock = threading.Lock()
         threading.Thread(target=self.update, daemon=True).start()
@@ -101,12 +105,14 @@ class CameraStream:
 
             with self.lock:
                 self.frame = frame
+                self.frame_id += 1
 
         cap.release()
 
     def read(self):
+        # o frame nunca e alterado depois de publicado, entao nao precisa copiar
         with self.lock:
-            return self.frame.copy()
+            return self.frame, self.frame_id
 
     def stop(self):
         self.running = False
@@ -181,18 +187,34 @@ def main():
     cv2.setMouseCallback(WINDOW_NAME, mouse_callback)
 
     start_time = time.time()
+    last_state = None
 
     while True:
 
         if fullscreen_cam is not None:
 
-            frame = streams[fullscreen_cam].read()
-            frame = cv2.resize(frame, (SCREEN_WIDTH, SCREEN_HEIGHT))
-            cv2.imshow(WINDOW_NAME, frame)
+            frame, fid = streams[fullscreen_cam].read()
+            state = ("full", fullscreen_cam, fid)
+
+            if state != last_state:
+                last_state = state
+                frame = cv2.resize(frame, (SCREEN_WIDTH, SCREEN_HEIGHT))
+                cv2.imshow(WINDOW_NAME, frame)
 
         else:
 
-            frames = [s.read() for s in streams]
+            reads = [s.read() for s in streams]
+            state = ("grid",) + tuple(fid for _, fid in reads)
+
+            if state == last_state:
+                if cv2.waitKey(FRAME_DELAY_MS) == 27:
+                    break
+                if time.time() - start_time > RESTART_TIME:
+                    restart_program(streams)
+                continue
+
+            last_state = state
+            frames = [f for f, _ in reads]
 
             total_cells = GRID_ROWS * GRID_COLS
 
@@ -211,7 +233,7 @@ def main():
             grid = np.vstack(rows)
             cv2.imshow(WINDOW_NAME, grid)
 
-        if cv2.waitKey(1) == 27:
+        if cv2.waitKey(FRAME_DELAY_MS) == 27:
             break
 
         if time.time() - start_time > RESTART_TIME:
