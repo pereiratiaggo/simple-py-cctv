@@ -94,7 +94,7 @@ class Tile:
             "--no-audio", "--osc=no", "--osd-level=0", "--no-input-cursor",
             "--cursor-autohide=1000", "--background=#000000",
             f"--keepaspect={'yes' if self.keep_aspect else 'no'}",
-            "--keep-open=no", "--idle=no", "--really-quiet",
+            "--keep-open=no", "--idle=no", "--really-quiet", "--auto-window-resize=no",
             f"--input-ipc-server={self.sock_path}",
         ]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL,
@@ -165,6 +165,10 @@ class Tile:
             self.place()
         pos = self.playback_position()
         if pos is not None and pos != self.last_pos:
+            if self.last_pos is None:
+                # First frame: place again in case mpv resized the window to the video.
+                # PT: Primeira imagem: recoloca, caso o mpv tenha redimensionado a janela.
+                self.place()
             self.last_pos = pos
             self.last_move = now
             return
