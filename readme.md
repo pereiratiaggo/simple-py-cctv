@@ -444,3 +444,7 @@ Precisa retornar:
 ```
 
 Se retornar outro tty, o startx não será executado.
+
+## Mosaico com mpv (recomendado, desde 2026-12-16)
+
+`mosaico.py` abre um mpv por câmera (decodificação pelo chip de vídeo, VAAPI), lado a lado, e um vigia reabre sozinho só a câmera que cair ou congelar (12 s sem imagem nova). Clique duplo numa câmera alterna a tela cheia. Usa o mesmo `.env` (CAM1..CAMn, SCREEN_WIDTH, SCREEN_HEIGHT) e mais `KEEP_ASPECT` (1 = faixas pretas, padrão; 0 = estica). Requer `mpv` e `wmctrl` (`sudo apt install mpv wmctrl`). Log em `mosaico.log`. O `main.py` (OpenCV) continua disponível.
