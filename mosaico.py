@@ -29,7 +29,15 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK_EVERY = 3        # seconds between watchdog rounds / PT: segundos entre rodadas do vigia
-FROZEN_AFTER = 12      # seconds without new frames = frozen / PT: segundos sem imagem nova = travada
+FROZEN_AFTER = 25      # seconds without new frames = frozen / PT: segundos sem imagem nova = travada
+# Wi-Fi cameras at night (infrared, more data) pause 12-20 s at times and come back alone; restarting them
+# every few seconds only made it worse. Each restart in a row for a frozen picture doubles the wait, up
+# to FROZEN_MAX; HEALTHY_RESET seconds of moving picture bring it back to FROZEN_AFTER.
+# PT: Câmeras Wi-Fi à noite (infravermelho, mais dados) às vezes param 12-20 s e voltam sozinhas; reiniciar
+# a cada poucos segundos só piorava. Cada reinício seguido por imagem parada dobra a espera, até
+# FROZEN_MAX; HEALTHY_RESET segundos de imagem andando voltam a espera para FROZEN_AFTER.
+FROZEN_MAX = 120
+HEALTHY_RESET = 300
 CONNECT_GRACE = 20     # seconds a fresh mpv gets to show the first frame / PT: prazo para a primeira imagem
 LOG = os.path.join(HERE, "mosaico.log")
 
@@ -77,6 +85,7 @@ class Tile:
         self.last_move = 0.0
         self.restarts = 0
         self.placed = False
+        self.freeze_streak = 0
 
     def start(self):
         # Launch mpv for this camera at its place on the screen.
@@ -171,9 +180,13 @@ class Tile:
                 self.place()
             self.last_pos = pos
             self.last_move = now
+            if self.freeze_streak and now - self.started > HEALTHY_RESET:
+                self.freeze_streak = 0
             return
-        limit = CONNECT_GRACE if self.last_pos is None else FROZEN_AFTER
+        frozen_limit = min(FROZEN_AFTER * 2 ** self.freeze_streak, FROZEN_MAX)
+        limit = CONNECT_GRACE if self.last_pos is None else frozen_limit
         if now - self.last_move > limit:
+            self.freeze_streak += 1
             self.restart(f"imagem parada há {int(now - self.last_move)} s")
 
     def restart(self, reason):
